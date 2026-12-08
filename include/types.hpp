@@ -14,17 +14,29 @@ enum class Side : std::uint8_t {
 };
 
 enum class OrderType : std::uint8_t {
-    Limit
-    //to add market, immediateOrCancel, FillorKill
+    Limit,
+    Market,
+    ImmediateOrCancel,
+    FillorKill
 };
 
-struct Order{
+struct Order {
     OrderId id{};
     Side side{Side::Buy};
     OrderType type{OrderType::Limit};
     Price price{};
     Quantity initial_quantity{};
     Quantity remaining_quantity{};
+
+    //5 argument constructor
+    Order(OrderId order_id, Side order_side, OrderType order_type,
+          Price order_price, Quantity quantity)
+        : id(order_id),
+          side(order_side),
+          type(order_type),
+          price(order_price),
+          initial_quantity(quantity),
+          remaining_quantity(quantity) {}
 };
 
 struct Trade{
