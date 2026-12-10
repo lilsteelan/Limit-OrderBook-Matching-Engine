@@ -12,6 +12,10 @@ class OrderBook {
 public:
     OrderBook() = default;
     OrderBook(const OrderBook&) = delete;
+    OrderBook& operator=(const OrderBook&) = delete;
+    OrderBook(OrderBook&&) noexcept = default;
+    OrderBook& operator=(OrderBook&&) noexcept = default;
+    
     std::vector<Trade> add_order(Order order);
 
     std::optional<Price> best_bid() const;
