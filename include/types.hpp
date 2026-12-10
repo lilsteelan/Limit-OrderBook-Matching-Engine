@@ -44,4 +44,5 @@ struct Trade{
     OrderId taker_order_id{}; //incoming order that crossed the spread
     Price price{};
     Quantity quantity{};
+    bool operator==(const Trade&) const = default;
 };

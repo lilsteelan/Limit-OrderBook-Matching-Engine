@@ -1,4 +1,5 @@
 #include "../include/order_book.hpp"
+#include "../include/fast_order_book.hpp"
 #include <iostream>
 #include <cassert>
 #include <random>
@@ -77,6 +78,73 @@ void run_fuzzer() {
      std::cout << "\n[PASS] 50,000-op randomized fuzzer passed all invariants!\n";
 }
 
+void run_differential_test() {
+     OrderBook v1;
+     FastOrderBook v2(90000, 110000, 100000, 100000);
+ 
+     std::mt19937_64 rng(2026);
+     Price mid = 100000;
+     OrderId next_id = 1;
+     std::vector<OrderId> active_ids;
+     std::vector<Trade> v2_trades;
+     v2_trades.reserve(64);
+ 
+     std::uniform_int_distribution<int> op_dist(0, 99);
+     std::uniform_int_distribution<int> side_dist(0, 1);
+     std::uniform_int_distribution<int> offset_dist(-20, 20);
+     std::uniform_int_distribution<Quantity> qty_dist(1, 200);
+     std::uniform_int_distribution<int> mid_step(-1, 1);
+ 
+     for (int i = 0; i < 50000; ++i) {
+         if (i % 250 == 0) mid += mid_step(rng);
+ 
+         int op = op_dist(rng);
+         if (op < 55 || active_ids.empty()) {
+             Side side = (side_dist(rng) == 0) ? Side::Buy : Side::Sell;
+             Price price = mid + offset_dist(rng);
+             Quantity qty = qty_dist(rng);
+ 
+             OrderType type = OrderType::Limit;
+             if (op >= 48 && op < 51) type = OrderType::ImmediateOrCancel;
+             else if (op >= 51 && op < 53) type = OrderType::FillorKill;
+             else if (op >= 53) type = OrderType::Market;
+ 
+             Order o{next_id++, side, type, price, qty};
+             auto v1_trades = v1.add_order(o);
+             v2.add_order(o, v2_trades);
+ 
+             assert(v1_trades == v2_trades);
+             active_ids.push_back(o.id);
+         } else if (op < 85) {
+             std::uniform_int_distribution<std::size_t> pick(0, active_ids.size() - 1);
+             std::size_t idx = pick(rng);
+             OrderId id = active_ids[idx];
+             active_ids[idx] = active_ids.back();
+             active_ids.pop_back();
+ 
+             bool r1 = v1.cancel_order(id);
+             bool r2 = v2.cancel_order(id);
+             assert(r1 == r2);
+         } else {
+             std::uniform_int_distribution<std::size_t> pick(0, active_ids.size() - 1);
+             OrderId id = active_ids[pick(rng)];
+             Price p = mid + offset_dist(rng);
+             Quantity q = qty_dist(rng);
+ 
+             auto v1_trades = v1.modify_order(id, p, q);
+             v2.modify_order(id, p, q, v2_trades);
+             assert(v1_trades == v2_trades);
+         }
+ 
+         // Assert exact top-of-book parity after EVERY operation
+         assert(v1.best_bid() == v2.best_bid());
+         assert(v1.best_ask() == v2.best_ask());
+         assert(v1.spread() == v2.spread());
+         if (i % 500 == 0) assert(v1.check_invariants());
+     }
+ 
+     std::cout << "[PASS] 50,000-op differential test: FastOrderBook (v2) matches STL OrderBook (v1) 100%!\n";
+ }
 
 int main() {
     OrderBook book;
@@ -149,5 +217,6 @@ int main() {
     print_trades(m2);  // Should now fill maker #2!
 
     run_fuzzer();
+    run_differential_test();
 }
 
